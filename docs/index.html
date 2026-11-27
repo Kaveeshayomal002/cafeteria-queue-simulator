@@ -1,0 +1,1029 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cafeteria Queue Simulator</title>
+<meta name="description" content="Interactive discrete-event simulation of a cafeteria lunch queue with one to four service counters.">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #edf0f2; --surface: #ffffff; --surface-2: #f3f5f6; --floor: #f7f9fa; --tile: #e6eaed;
+  --line: #d3dade; --line-2: #e4e8eb;
+  --ink: #15212a; --ink-2: #465661; --ink-3: #64737d; --on-ink: #ffffff;
+  --wait: #2a78d6; --serve: #1baf7a; --over: #eb6834;
+  --ok-ink: #0b6e4c; --over-ink: #b3400d;
+  --shadow: 0 1px 2px rgba(21, 33, 42, .06), 0 8px 24px -12px rgba(21, 33, 42, .18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0e1418; --surface: #151d23; --surface-2: #1c262d; --floor: #121a1f; --tile: #1b252c;
+    --line: #2d3a44; --line-2: #222d35;
+    --ink: #e8edf0; --ink-2: #b4c0c8; --ink-3: #84939d; --on-ink: #10181d;
+    --wait: #3987e5; --serve: #199e70; --over: #d95926;
+    --ok-ink: #4cc79a; --over-ink: #f08a5d;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -12px rgba(0, 0, 0, .6);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1418; --surface: #151d23; --surface-2: #1c262d; --floor: #121a1f; --tile: #1b252c;
+  --line: #2d3a44; --line-2: #222d35;
+  --ink: #e8edf0; --ink-2: #b4c0c8; --ink-3: #84939d; --on-ink: #10181d;
+  --wait: #3987e5; --serve: #199e70; --over: #d95926;
+  --ok-ink: #4cc79a; --over-ink: #f08a5d;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -12px rgba(0, 0, 0, .6);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 15px/1.5 "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Roboto, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--wait); outline-offset: 2px; border-radius: 4px; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---- page frame -------------------------------------------------------- */
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+.top { padding: 22px 0 18px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.top h1 { font-size: 1.6rem; font-weight: 650; letter-spacing: -0.015em; line-height: 1.2; }
+.top p { color: var(--ink-2); max-width: 68ch; margin-top: 4px; }
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.layout { display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: 28px; align-items: start; }
+.work { display: grid; gap: 20px; min-width: 0; }
+
+/* ---- buttons ----------------------------------------------------------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 38px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: background-color .12s, border-color .12s;
+}
+.btn:hover:not(:disabled) { border-color: var(--ink-3); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.btn.primary:hover:not(:disabled) { opacity: .9; }
+.btn.quiet { background: transparent; border-color: transparent; color: var(--ink-2); font-weight: 500; }
+.btn.quiet:hover:not(:disabled) { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.btn svg { width: 15px; height: 15px; flex: none; fill: currentColor; }
+a.btn { text-decoration: none; }
+
+/* ---- left rail --------------------------------------------------------- */
+.rail { display: grid; gap: 26px; }
+.rail h2, .work h2, .about h2 { font-size: 1rem; font-weight: 650; letter-spacing: -0.005em; }
+.scenarios { display: grid; gap: 6px; margin-top: 10px; }
+.scenario {
+  display: grid; gap: 1px; text-align: left; padding: 9px 12px; border-radius: 9px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); transition: border-color .12s;
+}
+.scenario:hover { border-color: var(--ink-3); }
+.scenario b { font-weight: 600; }
+.scenario span { font-size: .82rem; color: var(--ink-3); }
+.scenario[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.field { margin-top: 16px; }
+.field-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.field-head label, .field-head .lab { font-weight: 500; }
+.field-head output { font-weight: 650; font-variant-numeric: tabular-nums; }
+.hint { font-size: .82rem; color: var(--ink-3); margin-top: 1px; }
+input[type=range] { width: 100%; accent-color: var(--ink); margin: 7px 0 0; cursor: pointer; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 7px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; border-right: 1px solid var(--line); background: transparent; padding: 7px 0; cursor: pointer; font-weight: 500; font-variant-numeric: tabular-nums; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); font-weight: 650; }
+.seed-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 7px; }
+input[type=number] { width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-variant-numeric: tabular-nums; }
+.note { font-size: .82rem; color: var(--ink-3); }
+.rail .note { margin-top: 14px; }
+
+/* ---- panels ------------------------------------------------------------ */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.stage { border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.transport { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px; }
+.speed { display: flex; align-items: center; gap: 8px; margin-left: 8px; color: var(--ink-2); font-size: .9rem; }
+.speed input { width: 110px; margin: 0; }
+.speed output { min-width: 3.2em; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.clock { margin-left: auto; text-align: right; line-height: 1.25; }
+.clock .time { font-size: 1.05rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.clock .status { font-size: .82rem; color: var(--ink-3); }
+.progress { height: 3px; background: var(--line-2); }
+.progress i { display: block; height: 100%; width: 0; background: var(--ink); }
+canvas { display: block; width: 100%; }
+#scene { height: 300px; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: .84rem; color: var(--ink-2); padding: 10px 16px; border-top: 1px solid var(--line-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.key.over { background: var(--over); box-shadow: inset 0 0 0 3.5px var(--over), inset 0 0 0 6px var(--surface); }
+.key.idle { background: transparent; border: 1.5px dashed var(--ink-3); }
+
+.verdict { display: grid; grid-template-columns: auto minmax(180px, 1fr) auto; gap: 22px; align-items: center; padding: 18px 20px; border-top: 1px solid var(--line-2); }
+.v-num { display: flex; align-items: baseline; gap: 6px; }
+.v-num b { font-size: 2.9rem; font-weight: 650; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; min-width: 2.6ch; }
+.v-num span { color: var(--ink-2); }
+.v-label { font-weight: 500; margin-bottom: 8px; }
+.meter { position: relative; height: 10px; border-radius: 5px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.meter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 5px; background: var(--wait); min-width: 0; }
+.meter u { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
+.meter[data-state="over"] i { background: var(--over); }
+.meter-scale { position: relative; height: 1.3em; font-size: .78rem; color: var(--ink-3); margin-top: 5px; font-variant-numeric: tabular-nums; }
+.meter-scale span { position: absolute; top: 0; }
+.meter-scale span:nth-child(2) { left: 50%; transform: translateX(-50%); color: var(--ink-2); white-space: nowrap; }
+.meter-scale span:nth-child(3) { right: 0; }
+.v-text { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; padding: 8px 12px; border-radius: 9px; background: var(--surface-2); color: var(--ink-2); max-width: 26ch; line-height: 1.3; }
+.v-text svg { width: 16px; height: 16px; flex: none; fill: currentColor; }
+.v-text[data-state="ok"] { color: var(--ok-ink); }
+.v-text[data-state="over"] { color: var(--over-ink); }
+
+.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--line-2); }
+.stats div { padding: 12px 16px 14px; border-left: 1px solid var(--line-2); min-width: 0; }
+.stats div:first-child { border-left: 0; }
+.stats dt { font-size: .82rem; color: var(--ink-2); }
+.stats dd { margin: 2px 0 0; font-size: 1.3rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.stats small { display: block; font-size: .78rem; font-weight: 400; color: var(--ink-3); line-height: 1.35; margin-top: 2px; }
+
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 14px 18px 0; }
+.panel-head p { color: var(--ink-3); font-size: .86rem; }
+.charts { display: grid; grid-template-columns: 1fr 1fr; }
+.charts figure { margin: 0; padding: 14px 18px 12px; min-width: 0; }
+.charts figure + figure { border-left: 1px solid var(--line-2); }
+.charts figcaption b { display: block; font-weight: 600; }
+.charts figcaption span { font-size: .82rem; color: var(--ink-3); }
+.chart { height: 210px; margin-top: 6px; touch-action: none; cursor: crosshair; }
+
+.check-out { padding: 10px 18px 0; color: var(--ink-2); font-size: .92rem; min-height: 2.2em; }
+.check-out b { color: var(--ink); }
+.table-scroll { overflow-x: auto; padding: 4px 6px 6px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; min-width: 620px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+th { font-size: .82rem; font-weight: 500; color: var(--ink-2); }
+td:first-child { font-weight: 650; }
+tr[data-current="true"] td { background: var(--surface-2); }
+tr[data-current="true"] td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+td .meter { width: 120px; height: 8px; }
+td.muted, .muted { color: var(--ink-3); }
+.tag { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.tag svg { width: 14px; height: 14px; fill: currentColor; }
+.tag.ok { color: var(--ok-ink); } .tag.over { color: var(--over-ink); } .tag.na { color: var(--ink-3); font-weight: 400; }
+.panel-foot { padding: 4px 18px 16px; }
+.linklike { background: none; border: 0; padding: 0; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+/* ---- about ------------------------------------------------------------- */
+.about { margin-top: 36px; padding: 28px 0 8px; border-top: 1px solid var(--line); }
+.about h2 { font-size: 1.2rem; }
+.about-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin-top: 16px; }
+.about h3 { font-size: .95rem; font-weight: 650; margin-bottom: 6px; }
+.about p, .about li { color: var(--ink-2); font-size: .92rem; }
+.about ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+kbd { font: inherit; font-size: .82rem; font-weight: 600; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+footer { color: var(--ink-3); font-size: .84rem; padding: 22px 0 30px; }
+
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--on-ink); font-size: .82rem; font-weight: 500; padding: 5px 9px; border-radius: 7px; white-space: nowrap; font-variant-numeric: tabular-nums; display: none; }
+
+/* ---- smaller screens --------------------------------------------------- */
+@media (max-width: 1080px) {
+  .about-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stats div:nth-child(4) { border-left: 0; }
+  .stats div:nth-child(n+4) { border-top: 1px solid var(--line-2); }
+}
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .scenarios { grid-template-columns: 1fr 1fr; }
+  .verdict { grid-template-columns: auto minmax(0, 1fr); }
+  .v-text { grid-column: 1 / -1; max-width: none; }
+}
+@media (max-width: 640px) {
+  .wrap { padding: 0 16px; }
+  .top h1 { font-size: 1.35rem; }
+  .charts { grid-template-columns: 1fr; }
+  .charts figure + figure { border-left: 0; border-top: 1px solid var(--line-2); }
+  .about-grid { grid-template-columns: 1fr; gap: 20px; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stats div { border-left: 0; border-top: 1px solid var(--line-2); }
+  .stats div:nth-child(-n+2) { border-top: 0; }
+  .stats div:nth-child(even) { border-left: 1px solid var(--line-2); }
+  .clock { margin-left: 0; width: 100%; text-align: left; }
+  .speed { margin-left: 0; }
+  #scene { height: 260px; }
+  .v-num b { font-size: 2.3rem; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn, .scenario { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Cafeteria queue simulator</h1>
+      <p>How many service counters should open for the lunch peak? Students arrive at random, share one line and go to the first free counter.</p>
+    </div>
+    <div class="top-actions">
+      <a class="btn quiet" href="#about">How to use</a>
+      <button class="btn quiet" id="themeBtn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 1.6v10.8A5.4 5.4 0 0 1 8 2.6Z"/></svg><span id="themeLabel">Dark</span></button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="rail">
+      <section aria-labelledby="h-scen">
+        <h2 id="h-scen">Scenarios</h2>
+        <div class="scenarios" id="scenarios">
+          <button class="scenario" type="button" data-lam="1.6" data-svc="60" data-c="2" data-peak="90" aria-pressed="false"><b>Baseline</b><span>2 counters, 1.6 students a minute</span></button>
+          <button class="scenario" type="button" data-lam="1.6" data-svc="60" data-c="1" data-peak="90" aria-pressed="false"><b>One counter</b><span>the line grows for the whole peak</span></button>
+          <button class="scenario" type="button" data-lam="1.8" data-svc="60" data-c="2" data-peak="90" aria-pressed="false"><b>Busy day</b><span>2 counters, 1.8 students a minute</span></button>
+          <button class="scenario" type="button" data-lam="1.6" data-svc="60" data-c="3" data-peak="90" aria-pressed="false"><b>Three counters</b><span>short waits, counters often free</span></button>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-controls">
+        <h2 id="h-controls">Inputs</h2>
+        <div class="field">
+          <div class="field-head"><label for="lam">Arrival rate λ</label><output id="lamOut" for="lam"></output></div>
+          <input id="lam" type="range" min="0.4" max="2.6" step="0.05" value="1.6">
+          <div class="hint">students per minute joining the line</div>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="svc">Mean service time 1/μ</label><output id="svcOut" for="svc"></output></div>
+          <input id="svc" type="range" min="30" max="120" step="5" value="60">
+          <div class="hint">seconds per student at a counter (exponential)</div>
+        </div>
+        <div class="field">
+          <div class="field-head"><span class="lab" id="cLabel">Open counters c</span></div>
+          <div class="seg" role="group" aria-labelledby="cLabel" id="cSeg">
+            <button type="button" data-c="1" aria-pressed="false">1</button>
+            <button type="button" data-c="2" aria-pressed="true">2</button>
+            <button type="button" data-c="3" aria-pressed="false">3</button>
+            <button type="button" data-c="4" aria-pressed="false">4</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="peak">Peak length T</label><output id="peakOut" for="peak"></output></div>
+          <input id="peak" type="range" min="30" max="150" step="5" value="90">
+          <div class="hint">minutes during which students keep arriving</div>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="seed">Random seed</label></div>
+          <div class="seed-row">
+            <input id="seed" type="number" min="1" step="1" value="42">
+            <button class="btn" id="seedBtn" type="button">New seed</button>
+          </div>
+          <div class="hint">the same seed replays the same day</div>
+        </div>
+        <p class="note">Changing an input resets the run, so the animation always matches the inputs shown.</p>
+      </section>
+    </aside>
+
+    <div class="work">
+      <section class="panel stage" aria-labelledby="h-live">
+        <h2 id="h-live" hidden>Live simulation</h2>
+        <div class="transport">
+          <button class="btn primary" id="startBtn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11a.6.6 0 0 0 .9.5l9-5.5a.6.6 0 0 0 0-1L4.9 2a.6.6 0 0 0-.9.5Z"/></svg><span id="startLabel">Start</span></button>
+          <button class="btn" id="pauseBtn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2h3v12h-3zM9.5 2h3v12h-3z"/></svg>Pause</button>
+          <button class="btn" id="resetBtn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 1-5.2 3.7l1.5.5A3.9 3.9 0 1 0 8 4.1V6L4.6 3.3 8 .6v1.9Z"/></svg>Reset</button>
+          <button class="btn quiet" id="skipBtn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10a.5.5 0 0 0 .8.4L10 8.4V13h2.5V3H10v4.6L3.3 2.6a.5.5 0 0 0-.8.4Z"/></svg>Skip to end</button>
+          <label class="speed" title="Simulated minutes per real second">Speed
+            <input id="speed" type="range" min="0.5" max="20" step="0.5" value="3">
+            <output id="speedOut" for="speed"></output>
+          </label>
+          <div class="clock">
+            <div class="time" id="clock">Minute 0.0 of 90</div>
+            <div class="status" id="status" aria-live="polite">Ready</div>
+          </div>
+        </div>
+        <div class="progress" aria-hidden="true"><i id="progress"></i></div>
+        <canvas id="scene" role="img" aria-label="Animated cafeteria floor: the waiting line on the left and the service counters on the right"></canvas>
+        <div class="legend" aria-hidden="true">
+          <span><i class="key" style="background:var(--wait)"></i>waiting in line</span>
+          <span><i class="key over"></i>waiting over 2 minutes</span>
+          <span><i class="key" style="background:var(--serve)"></i>being served</span>
+          <span><i class="key idle"></i>counter closed</span>
+        </div>
+
+        <div class="verdict">
+          <div class="v-num"><b id="oMean">–</b><span>min</span></div>
+          <div>
+            <div class="v-label" id="oMeanLabel">Mean wait so far</div>
+            <div class="meter" id="meanMeter" role="img" aria-label="Mean wait compared with the 2-minute target"><i></i><u></u></div>
+            <div class="meter-scale" aria-hidden="true"><span>0</span><span>2 min target</span><span>4+</span></div>
+          </div>
+          <div class="v-text" id="oVerdict" aria-live="polite">Press Start to run the lunch peak.</div>
+        </div>
+
+        <dl class="stats" aria-label="Results for this run">
+          <div><dt>Longest wait</dt><dd id="oMax">–</dd><small>minutes</small></div>
+          <div><dt>In line now</dt><dd id="oQueue">0</dd><small id="oQueueMax">longest line 0</small></div>
+          <div><dt>Arrived / served</dt><dd id="oCount">0 / 0</dd><small>students</small></div>
+          <div><dt>Counters busy</dt><dd id="oUtil">–</dd><small>share of time, open counters</small></div>
+          <div><dt>Steady-state wait</dt><dd id="oTheory">–</dd><small id="oRho">Erlang C formula</small></div>
+        </dl>
+      </section>
+
+      <section class="panel" aria-labelledby="h-charts">
+        <div class="panel-head">
+          <h2 id="h-charts">This run, minute by minute</h2>
+          <p>Point at a chart to read a value.</p>
+        </div>
+        <div class="charts">
+          <figure>
+            <figcaption><b>Students waiting in line</b><span>queue length over time</span></figcaption>
+            <canvas id="qChart" class="chart" role="img" aria-label="Queue length over time"></canvas>
+          </figure>
+          <figure>
+            <figcaption><b>Wait of each student</b><span>minutes waited, by arrival time</span></figcaption>
+            <canvas id="wChart" class="chart" role="img" aria-label="Wait of each student against arrival time"></canvas>
+          </figure>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="h-check">
+        <div class="panel-head">
+          <div>
+            <h2 id="h-check">Check against the notebook</h2>
+            <p>One animated day is only one random sample. This runs 10,000 complete peaks for each number of counters.</p>
+          </div>
+          <button class="btn primary" id="checkBtn" type="button">Run 10,000 peaks</button>
+        </div>
+        <div class="check-out" id="checkOut">Uses the inputs on the left and the seed.</div>
+        <div class="table-scroll">
+          <table aria-label="Mean wait by number of counters, compared with the notebook">
+            <thead><tr><th>Counters</th><th>Mean wait, this page (min)</th><th>Against the target</th><th>Meets 2-min target</th><th>Notebook (min)</th><th>Within 5%</th></tr></thead>
+            <tbody id="refBody"></tbody>
+          </table>
+        </div>
+        <div class="panel-foot">
+          <p class="note" id="refNote"></p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <section class="about" id="about" aria-labelledby="h-about">
+    <h2 id="h-about">About / How to use</h2>
+    <div class="about-grid">
+      <div>
+        <h3>What is simulated</h3>
+        <p>A discrete-event simulation of an M/M/c queue over one lunch peak. Inter-arrival and service times are exponential, drawn by inverse transform (X = −ln(1 − U)/rate) from a seeded generator, so the same seed replays the same day. The clock jumps from event to event (an arrival or a departure). Students arrive for T minutes; everyone already in line is then served.</p>
+      </div>
+      <div>
+        <h3>How to use it</h3>
+        <ul>
+          <li>Pick a scenario or set the inputs, then press <b>Start</b>. <b>Pause</b> freezes the clock, <b>Reset</b> clears the run and <b>Skip to end</b> finishes the peak at once.</li>
+          <li>Blue dots are students in line, first in line nearest the counters. A dot turns orange with a light centre once that student has waited over 2 minutes. Green is a student being served; the ring fills as the service progresses.</li>
+          <li>The big number is the mean wait compared with the 2-minute target. The two charts build up as the peak runs.</li>
+          <li><b>Run 10,000 peaks</b> gives the mean wait with a 95% confidence interval for 1 to 4 counters.</li>
+          <li>Keyboard: <kbd>Space</kbd> starts or pauses, <kbd>R</kbd> resets.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Try this</h3>
+        <ul>
+          <li><b>One counter</b>: students arrive faster than one counter can serve, so the line grows all peak and the last students wait close to an hour.</li>
+          <li><b>Baseline</b>: with 2 counters the mean wait drops to about 1.5 minutes. Switch to <b>Busy day</b> and it passes the 2-minute target.</li>
+          <li><b>Three counters</b> keep the mean wait near 0.2 minutes, with counters busy about half the time. Raise λ to 2.0 and it is still only about 0.4 minutes.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Limitations</h3>
+        <ul>
+          <li>Constant arrival rate across the peak; exponential service times (a conservative choice); one shared line; nobody leaves the line.</li>
+          <li>The steady-state value is a formula for an endless day. With ρ ≥ 1 it does not exist and only the finite-peak simulation is meaningful.</li>
+          <li>A single animated day varies a lot. Base decisions on the 10,000-peak check.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <footer>Built on discrete-event simulation, inverse-transform random variates and Monte Carlo confidence intervals, verified against the M/M/c formulas. Runs entirely in your browser; nothing is uploaded.</footer>
+</div>
+<div id="tip" role="status"></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// Notebook reference values (Section 5.8): mean wait per peak [min] ± 95% CI.
+// ---------------------------------------------------------------------------
+const REFERENCE = {
+  settings: { lam: 1.6, svcSec: 60, peak: 90 },
+  1: { mean: 28.182, ci: 0.174 },
+  2: { mean: 1.476, ci: 0.022 },
+  3: { mean: 0.187, ci: 0.003 },
+};
+const TOLERANCE = 0.05;      // relative tolerance for the notebook check
+const TARGET_WAIT = 2.0;     // minutes, service standard used in the notebook
+const MAX_COUNTERS = 4;      // counter bays drawn on the floor
+const METER_MAX = 4.0;       // minutes at the right-hand end of the wait meters
+
+// ---------------------------------------------------------------------------
+// Random numbers: seeded uniform generator + inverse-transform exponential.
+// ---------------------------------------------------------------------------
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const expVariate = (rng, rate) => -Math.log(1 - rng()) / rate;   // X = -ln(1-U)/rate
+
+// ---------------------------------------------------------------------------
+// Analytic steady-state M/M/c (Erlang C).
+// ---------------------------------------------------------------------------
+function mmc(lam, mu, c) {
+  const a = lam / mu, rho = a / c;
+  if (rho >= 1) return { rho, stable: false };
+  let head = 0, term = 1;
+  for (let k = 0; k < c; k++) { if (k > 0) term *= a / k; head += term; }
+  const tail = (term * a / c) / (1 - rho);            // a^c / (c! (1 - rho))
+  const C = tail / (head + tail);
+  const Wq = C / (c * mu - lam);
+  return { rho, stable: true, Pwait: C, Wq };
+}
+
+// ---------------------------------------------------------------------------
+// Live simulation: next-event time advance (arrivals and departures).
+// ---------------------------------------------------------------------------
+let P = null, S = null;
+
+function readParams() {
+  return {
+    lam: +$("lam").value,
+    svcSec: +$("svc").value,
+    c: +document.querySelector("#cSeg [aria-pressed=true]").dataset.c,
+    peak: +$("peak").value,
+    speed: +$("speed").value,
+    seed: Math.max(1, Math.floor(+$("seed").value) || 1),
+  };
+}
+
+function newSim(p) {
+  const rng = mulberry32(p.seed);
+  const mu = 60 / p.svcSec;                      // students per minute per counter
+  const s = {
+    rng, mu, t: 0, tLast: 0, done: false,
+    nextArrival: expVariate(rng, p.lam),
+    queue: [], counters: Array.from({ length: p.c }, () => ({ busy: false, student: null })),
+    arrived: 0, served: 0, waits: [], maxQueue: 0,
+    areaQ: 0, areaBusy: 0, qPath: [[0, 0]],
+  };
+  if (s.nextArrival > p.peak) s.nextArrival = Infinity;
+  return s;
+}
+
+function accumulate(t) {                         // time integrals up to time t
+  const busy = S.counters.reduce((n, k) => n + (k.busy ? 1 : 0), 0);
+  S.areaQ += S.queue.length * (t - S.tLast);
+  S.areaBusy += busy * (t - S.tLast);
+  S.tLast = t;
+}
+
+function startService(student, k, t) {
+  student.start = t;
+  student.end = t + student.svc;
+  S.counters[k] = { busy: true, student };
+  S.waits.push([student.arr, t - student.arr]);
+}
+
+function processNextEvent() {
+  let kDep = -1, tDep = Infinity;
+  S.counters.forEach((k, i) => { if (k.busy && k.student.end < tDep) { tDep = k.student.end; kDep = i; } });
+  if (kDep >= 0 && tDep <= S.nextArrival) {      // departures first when times tie
+    accumulate(tDep);
+    S.served++;
+    if (S.queue.length) startService(S.queue.shift(), kDep, tDep);
+    else S.counters[kDep] = { busy: false, student: null };
+  } else {                                       // arrival
+    const t = S.nextArrival;
+    accumulate(t);
+    const st = { arr: t, svc: expVariate(S.rng, S.mu), start: null, end: null };
+    S.arrived++;
+    const next = t + expVariate(S.rng, P.lam);
+    S.nextArrival = next <= P.peak ? next : Infinity;
+    const free = S.counters.findIndex(k => !k.busy);
+    if (free >= 0) startService(st, free, t);
+    else { S.queue.push(st); S.maxQueue = Math.max(S.maxQueue, S.queue.length); }
+  }
+  S.qPath.push([S.tLast, S.queue.length]);
+}
+
+function nextEventTime() {
+  let t = S.nextArrival;
+  for (const k of S.counters) if (k.busy) t = Math.min(t, k.student.end);
+  return t;
+}
+
+function advanceTo(target) {
+  while (nextEventTime() <= target) processNextEvent();
+  const te = nextEventTime();
+  if (te === Infinity) { S.done = true; S.t = S.tLast; return; }
+  accumulate(target);
+  S.t = target;
+}
+
+function runToEnd() {                            // process every remaining event at once
+  while (nextEventTime() !== Infinity) processNextEvent();
+  advanceTo(S.tLast);
+}
+
+// ---------------------------------------------------------------------------
+// Batch replications for the notebook check (Kiefer-Wolfowitz recursion).
+// ---------------------------------------------------------------------------
+function replicate(R, lam, svcSec, peak, c, seed) {
+  const rng = mulberry32((seed * 2654435761) >>> 0 || 1);
+  const meanSvc = svcSec / 60;
+  const means = new Float64Array(R);
+  const free = new Float64Array(c);
+  for (let r = 0; r < R; r++) {
+    free.fill(0);
+    let t = 0, n = 0, sum = 0;
+    for (;;) {
+      t += expVariate(rng, lam);
+      if (t > peak) break;
+      const s = meanSvc * expVariate(rng, 1);
+      let k = 0;
+      for (let j = 1; j < c; j++) if (free[j] < free[k]) k = j;
+      const begin = Math.max(t, free[k]);
+      sum += begin - t; n++;
+      free[k] = begin + s;
+    }
+    means[r] = n ? sum / n : 0;
+  }
+  let m = 0; for (const x of means) m += x; m /= R;
+  let v = 0; for (const x of means) v += (x - m) ** 2; v /= (R - 1);
+  return { mean: m, ci: 1.96 * Math.sqrt(v / R) };
+}
+
+// ---------------------------------------------------------------------------
+// Drawing helpers (canvas sized for the device pixel ratio, colours from CSS).
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const root = document.documentElement;
+const REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const C = {};                                    // theme colours, refreshed when the theme changes
+function refreshColors() {
+  const cs = getComputedStyle(root);
+  for (const k of ["surface", "surface-2", "floor", "tile", "line", "line-2", "ink", "ink-2", "ink-3", "wait", "serve", "over"])
+    C[k] = cs.getPropertyValue("--" + k).trim();
+  C.font = getComputedStyle(document.body).fontFamily;
+}
+const ICON = {
+  ok: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm3.6 5.3-4.2 4.6a.8.8 0 0 1-1.2 0L4.4 8.8l1.1-1.1 1.3 1.3 3.6-3.9 1.2 1.2Z"/></svg>',
+  over: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8.9 1.6a1 1 0 0 0-1.8 0L.9 13a1 1 0 0 0 .9 1.5h12.4a1 1 0 0 0 .9-1.5L8.9 1.6ZM7.2 6h1.6v4H7.2V6Zm0 5.2h1.6v1.6H7.2v-1.6Z"/></svg>',
+};
+
+function fitCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// View state for the floor animation only; it never feeds back into the simulation.
+const V = { snap: true, leaving: [], lastAt: [] };
+
+function drawToken(ctx, x, y, r, kind, alpha) {
+  ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+  ctx.fillStyle = kind === "serve" ? C.serve : kind === "over" ? C.over : C.wait;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+  if (kind === "over") {                         // light centre: a second cue besides colour
+    ctx.fillStyle = C.floor;
+    ctx.beginPath(); ctx.arc(x, y, r * 0.38, 0, 2 * Math.PI); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawScene(dtReal) {
+  const { ctx, w, h } = fitCanvas($("scene"));
+  const snap = V.snap || REDUCED;
+  const ease = snap ? 1 : 1 - Math.exp(-(dtReal || 0) * 12 * Math.max(1, P.speed / 3));
+  const place = (st, tx, ty) => {
+    if (st.px === undefined) { st.px = 10; st.py = h / 2; }      // new students walk in from the entrance
+    if (ease >= 1) { st.px = tx; st.py = ty; } else { st.px += (tx - st.px) * ease; st.py += (ty - st.py) * ease; }
+  };
+
+  // floor with faint tiles
+  ctx.fillStyle = C.floor; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = C.tile; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 40.5; x < w; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+  for (let y = 40.5; y < h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  ctx.stroke();
+
+  // counter bays (always four on the floor; closed ones are dashed)
+  const bayW = Math.max(112, Math.min(170, w * 0.22)), bayGap = 8;
+  const bayH = (h - 28 - (MAX_COUNTERS - 1) * bayGap) / MAX_COUNTERS;
+  const x0 = w - bayW - 14, spotX = x0 + 24;
+  const spotY = i => 14 + i * (bayH + bayGap) + bayH / 2;
+  ctx.textAlign = "left";
+  for (let i = 0; i < MAX_COUNTERS; i++) {
+    const y = 14 + i * (bayH + bayGap), open = i < P.c, k = open ? S.counters[i] : null;
+    roundRect(ctx, x0, y, bayW, bayH, 9);
+    if (open) {
+      ctx.fillStyle = C.surface; ctx.fill();
+      ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.stroke();
+    } else {
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = C["ink-3"]; ctx.globalAlpha = 0.55; ctx.lineWidth = 1; ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    ctx.font = `600 12.5px ${C.font}`; ctx.fillStyle = open ? C.ink : C["ink-3"]; ctx.textBaseline = "alphabetic";
+    ctx.fillText(`Counter ${i + 1}`, x0 + 46, y + bayH / 2 - 2);
+    ctx.font = `11.5px ${C.font}`; ctx.fillStyle = C["ink-3"]; ctx.textBaseline = "top";
+    ctx.fillText(!open ? "closed" : k.busy ? "serving" : "free", x0 + 46, y + bayH / 2 + 2);
+    if (open) {                                  // service spot and progress ring
+      const cy = spotY(i);
+      ctx.strokeStyle = C["line-2"]; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(spotX, cy, 12, 0, 2 * Math.PI); ctx.stroke();
+      if (k.busy) {
+        const frac = Math.min(1, Math.max(0, (S.t - k.student.start) / k.student.svc));
+        ctx.strokeStyle = C.serve; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.arc(spotX, cy, 12, -Math.PI / 2, -Math.PI / 2 + frac * 2 * Math.PI); ctx.stroke();
+        ctx.lineCap = "butt";
+      }
+    }
+  }
+
+  // students who have just been served walk off past the counter and fade
+  if (!snap) {
+    for (let i = 0; i < P.c; i++) {
+      const now = S.counters[i].student, was = V.lastAt[i];
+      if (was && was !== now && was.px !== undefined && V.leaving.length < 40) V.leaving.push({ x: was.px, y: was.py, a: 1 });
+    }
+  } else V.leaving.length = 0;
+  for (let i = 0; i < P.c; i++) V.lastAt[i] = S.counters[i].student;
+  V.leaving = V.leaving.filter(p => p.a > 0.02);
+  for (const p of V.leaving) {
+    drawToken(ctx, p.x, p.y, 6.5, "serve", p.a * 0.8);
+    p.x += (dtReal || 0) * 90; p.a -= (dtReal || 0) * 3.2;
+  }
+
+  // waiting line: first in line nearest the counters, folding back in rows
+  const gap = 17, r = 6.5, xRight = x0 - 30, xLeft = 34;
+  const perRow = Math.max(4, Math.floor((xRight - xLeft) / gap) + 1);
+  const rows = Math.max(1, Math.floor((h - 64) / gap));
+  const cap = perRow * rows, shown = Math.min(S.queue.length, cap), rowsUsed = Math.ceil(shown / perRow);
+  ctx.strokeStyle = C.line; ctx.lineWidth = 1.5; ctx.setLineDash([2, 5]);        // "wait here" line
+  ctx.beginPath(); ctx.moveTo(xRight + 15.5, 20); ctx.lineTo(xRight + 15.5, h - 20); ctx.stroke(); ctx.setLineDash([]);
+  for (let j = shown - 1; j >= 0; j--) {
+    const st = S.queue[j], row = Math.floor(j / perRow), col = j % perRow;
+    const tx = row % 2 === 0 ? xRight - col * gap : xRight - (perRow - 1 - col) * gap;
+    const ty = h / 2 + (row - (rowsUsed - 1) / 2) * gap;
+    place(st, tx, ty);
+    drawToken(ctx, st.px, st.py, r, S.t - st.arr > TARGET_WAIT ? "over" : "wait");
+  }
+  for (let i = 0; i < P.c; i++) {
+    const k = S.counters[i];
+    if (!k.busy) continue;
+    place(k.student, spotX, spotY(i));
+    drawToken(ctx, k.student.px, k.student.py, r, "serve");
+  }
+
+  ctx.font = `12px ${C.font}`; ctx.fillStyle = C["ink-3"]; ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left"; ctx.fillText("Entrance", 14, h - 14);
+  ctx.strokeStyle = C["ink-3"]; ctx.lineWidth = 1.5; ctx.beginPath();
+  ctx.moveTo(70, h - 18); ctx.lineTo(88, h - 18); ctx.moveTo(83, h - 22.5); ctx.lineTo(88, h - 18); ctx.lineTo(83, h - 13.5); ctx.stroke();
+  if (S.queue.length > cap) {
+    ctx.textAlign = "right"; ctx.fillStyle = C["ink-2"]; ctx.font = `600 12px ${C.font}`;
+    ctx.fillText(`+${S.queue.length - cap} more in line`, xRight + 6, h - 14);
+  }
+  V.snap = false;
+}
+
+function niceScale(v) {                          // axis maximum and tick count with a 1-2-5 step
+  for (let p = 1e-3; ; p *= 10) {
+    for (const m of [1, 2, 5]) {
+      const step = m * p;
+      if (v / step <= 5) { const n = Math.max(2, Math.ceil(v / step - 1e-9)); return { max: n * step, n, step }; }
+    }
+  }
+}
+
+function axes(ctx, w, h, xMax, scale, pad) {
+  const yMax = scale.max, n = scale.n;
+  ctx.fillStyle = C.surface; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = C["line-2"]; ctx.lineWidth = 1; ctx.fillStyle = C["ink-3"];
+  ctx.font = `11px ${C.font}`;
+  for (let i = 0; i <= n; i++) {
+    const y = Math.round(pad.t + (h - pad.t - pad.b) * (1 - i / n)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillText(+(scale.step * i).toFixed(2), pad.l - 7, y);
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (let i = 0; i <= 4; i++) {
+    const x = pad.l + (w - pad.l - pad.r) * i / 4;
+    ctx.fillText(Math.round(xMax * i / 4), x, h - pad.b + 6);
+  }
+  ctx.fillText("minutes since the peak started", pad.l + (w - pad.l - pad.r) / 2, h - 14);
+  const X = t => pad.l + (w - pad.l - pad.r) * t / xMax;
+  const Y = v => pad.t + (h - pad.t - pad.b) * (1 - v / yMax);
+  return { X, Y };
+}
+
+const G = {};                                    // last chart geometry, for the hover read-out
+const H = { q: null, w: null };                  // hovered time (queue chart) and student (wait chart)
+
+function drawCharts() {
+  const pad = { l: 36, r: 12, t: 20, b: 36 };
+  const xMax = Math.ceil(Math.max(P.peak * 1.1, S.t, S.tLast) / 40) * 40;   // ticks at multiples of 10
+  // queue length (step line with a light fill)
+  {
+    const { ctx, w, h } = fitCanvas($("qChart"));
+    const { X, Y } = axes(ctx, w, h, xMax, niceScale(Math.max(4, S.maxQueue)), pad);
+    G.q = { X, Y, pad, w, h, xMax };
+    ctx.strokeStyle = C["ink-3"]; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(X(P.peak), pad.t); ctx.lineTo(X(P.peak), h - pad.b); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = C["ink-2"]; ctx.font = `11px ${C.font}`; ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+    ctx.fillText("arrivals stop", X(P.peak) + 2, pad.t - 4);
+    ctx.beginPath();
+    let prev = 0;
+    S.qPath.forEach(([t, q], i) => {
+      if (i === 0) ctx.moveTo(X(t), Y(q)); else { ctx.lineTo(X(t), Y(prev)); ctx.lineTo(X(t), Y(q)); }
+      prev = q;
+    });
+    ctx.lineTo(X(S.t), Y(prev));
+    ctx.strokeStyle = C.wait; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.stroke();
+    ctx.lineTo(X(S.t), Y(0)); ctx.lineTo(X(0), Y(0)); ctx.closePath();
+    ctx.fillStyle = C.wait; ctx.globalAlpha = 0.12; ctx.fill(); ctx.globalAlpha = 1;
+    if (H.q !== null && H.q <= S.t) {
+      const q = queueAt(H.q);
+      ctx.strokeStyle = C["ink-2"]; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(X(H.q), pad.t); ctx.lineTo(X(H.q), h - pad.b); ctx.stroke();
+      ctx.fillStyle = C.wait; ctx.strokeStyle = C.surface; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(X(H.q), Y(q), 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    }
+  }
+  // waits (one dot per student)
+  {
+    const { ctx, w, h } = fitCanvas($("wChart"));
+    const maxW = S.waits.reduce((m, [, v]) => Math.max(m, v), 0);
+    const { X, Y } = axes(ctx, w, h, xMax, niceScale(Math.max(TARGET_WAIT * 2, maxW)), pad);
+    G.w = { X, Y, pad, w, h, xMax };
+    ctx.strokeStyle = C["ink-2"]; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(pad.l, Y(TARGET_WAIT)); ctx.lineTo(w - pad.r, Y(TARGET_WAIT)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = C["ink-2"]; ctx.font = `11px ${C.font}`; ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+    ctx.fillText("2 min target", w - pad.r, Y(TARGET_WAIT) - 3);
+    for (const [a, v] of S.waits) {
+      ctx.fillStyle = v > TARGET_WAIT ? C.over : C.wait;
+      ctx.beginPath(); ctx.arc(X(a), Y(v), 2.7, 0, 2 * Math.PI); ctx.fill();
+    }
+    if (H.w !== null && S.waits[H.w]) {
+      const [a, v] = S.waits[H.w];
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(X(a), Y(v), 6, 0, 2 * Math.PI); ctx.stroke();
+    }
+  }
+}
+
+function queueAt(t) {                            // queue length at time t (last event at or before t)
+  let lo = 0, hi = S.qPath.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (S.qPath[mid][0] <= t) lo = mid; else hi = mid - 1; }
+  return S.qPath[lo][1];
+}
+
+function showOutputs() {
+  $("clock").textContent = S.t <= P.peak ? `Minute ${S.t.toFixed(1)} of ${P.peak}` : `Minute ${S.t.toFixed(1)}`;
+  $("status").textContent = S.done ? "Peak over, everyone served"
+    : S.t === 0 ? "Ready" : !running ? "Paused"
+    : S.t >= P.peak ? `Arrivals stopped at minute ${P.peak}, serving the line` : "Students arriving";
+  $("progress").style.width = `${(100 * Math.min(1, S.t / P.peak)).toFixed(2)}%`;
+
+  const n = S.waits.length;
+  const mean = n ? S.waits.reduce((s, [, v]) => s + v, 0) / n : null;
+  const max = n ? S.waits.reduce((m, [, v]) => Math.max(m, v), 0) : null;
+  $("oMean").textContent = mean === null ? "–" : mean.toFixed(2);
+  $("oMeanLabel").textContent = S.done ? "Mean wait for this peak" : "Mean wait so far";
+  const state = mean === null ? "idle" : mean <= TARGET_WAIT ? "ok" : "over";
+  $("meanMeter").dataset.state = state;
+  $("meanMeter").firstElementChild.style.width = mean === null ? "0" : `${(100 * Math.min(1, mean / METER_MAX)).toFixed(1)}%`;
+  const vt = $("oVerdict");
+  if (vt.dataset.state !== state) {              // only touch the text when the verdict changes
+    vt.dataset.state = state;
+    vt.innerHTML = state === "idle" ? "Press Start to run the lunch peak."
+      : state === "ok" ? `${ICON.ok}<span>Within the 2-minute target</span>`
+      : `${ICON.over}<span>Over the 2-minute target</span>`;
+  }
+
+  $("oMax").textContent = max === null ? "–" : max.toFixed(2);
+  $("oQueue").textContent = S.queue.length;
+  $("oQueueMax").textContent = `longest line ${S.maxQueue}`;
+  $("oCount").textContent = `${S.arrived} / ${S.served}`;
+  $("oUtil").textContent = S.tLast > 0 ? `${(100 * S.areaBusy / (P.c * S.tLast)).toFixed(0)}%` : "–";
+  const th = mmc(P.lam, 60 / P.svcSec, P.c);
+  $("oTheory").textContent = th.stable ? `${th.Wq.toFixed(2)} min` : "none";
+  $("oRho").textContent = th.stable ? `Erlang C, ρ = ${th.rho.toFixed(2)}, P(wait) = ${th.Pwait.toFixed(2)}`
+                                    : `ρ = ${th.rho.toFixed(2)} ≥ 1: the line grows without limit`;
+}
+
+function render(dtReal) { drawScene(dtReal); drawCharts(); showOutputs(); }
+
+// ---------------------------------------------------------------------------
+// Controls: Start / Pause / Reset and the animation loop.
+// ---------------------------------------------------------------------------
+let running = false, lastFrame = null, raf = null;
+
+function showParams() {
+  $("lamOut").textContent = `${(+$("lam").value).toFixed(2)} /min`;
+  $("svcOut").textContent = `${$("svc").value} s`;
+  $("peakOut").textContent = `${$("peak").value} min`;
+  $("speedOut").textContent = `${(+$("speed").value).toFixed(1)}×`;
+  const p = readParams();
+  document.querySelectorAll(".scenario").forEach(b => {
+    const d = b.dataset;
+    b.setAttribute("aria-pressed", String(+d.lam === p.lam && +d.svc === p.svcSec && +d.c === p.c && +d.peak === p.peak));
+  });
+}
+
+function setButtons() {
+  $("startBtn").disabled = running || S.done;
+  $("pauseBtn").disabled = !running;
+  $("skipBtn").disabled = S.done;
+  $("startLabel").textContent = S.done ? "Finished" : !running && S.t > 0 ? "Resume" : "Start";
+}
+
+function reset() {
+  pause();
+  P = readParams(); S = newSim(P);
+  V.snap = true; V.lastAt = []; H.q = H.w = null; hideTip();
+  setButtons(); render(0);
+}
+
+function frame(ts) {
+  if (!running) return;
+  const dt = lastFrame === null ? 0 : Math.min(0.1, (ts - lastFrame) / 1000);
+  lastFrame = ts;
+  P.speed = +$("speed").value;
+  advanceTo(S.t + dt * P.speed);
+  if (S.done) { finish(); return; }
+  render(dt);
+  raf = requestAnimationFrame(frame);
+}
+
+function finish() { running = false; if (raf) cancelAnimationFrame(raf); raf = null; V.snap = true; setButtons(); render(0); }
+function start() { if (S.done || running) return; running = true; lastFrame = null; setButtons(); raf = requestAnimationFrame(frame); }
+function pause() { running = false; if (raf) cancelAnimationFrame(raf); raf = null; if (S) { setButtons(); showOutputs(); } }
+function skipToEnd() { if (S.done) return; runToEnd(); finish(); }
+
+$("startBtn").addEventListener("click", start);
+$("pauseBtn").addEventListener("click", pause);
+$("resetBtn").addEventListener("click", reset);
+$("skipBtn").addEventListener("click", skipToEnd);
+for (const id of ["lam", "svc", "peak", "seed"]) {
+  $(id).addEventListener("input", () => { showParams(); clearCheck(); reset(); });
+}
+$("speed").addEventListener("input", showParams);
+function setCounters(c) {
+  document.querySelectorAll("#cSeg button").forEach(x => x.setAttribute("aria-pressed", String(+x.dataset.c === c)));
+}
+document.querySelectorAll("#cSeg button").forEach(b => b.addEventListener("click", () => {
+  setCounters(+b.dataset.c); showParams(); reset(); renderRefTable();
+}));
+document.querySelectorAll(".scenario").forEach(b => b.addEventListener("click", () => {
+  const d = b.dataset, same = +$("lam").value === +d.lam && +$("svc").value === +d.svc && +$("peak").value === +d.peak;
+  $("lam").value = d.lam; $("svc").value = d.svc; $("peak").value = d.peak; setCounters(+d.c);
+  showParams(); if (!same) clearCheck(); reset(); renderRefTable();
+}));
+$("seedBtn").addEventListener("click", () => {
+  $("seed").value = 1 + Math.floor(Math.random() * 9999);
+  clearCheck(); reset();
+});
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = e.target.tagName;
+  if (tag === "INPUT" || tag === "BUTTON" || tag === "A" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (e.key === " ") { e.preventDefault(); running ? pause() : start(); }
+  else if (e.key === "r" || e.key === "R") reset();
+});
+window.addEventListener("resize", () => { V.snap = true; render(0); });
+
+// ---------------------------------------------------------------------------
+// Chart read-outs on hover or touch.
+// ---------------------------------------------------------------------------
+const tip = $("tip");
+function showTip(e, text) {
+  tip.textContent = text; tip.style.display = "block";
+  const tw = tip.offsetWidth;
+  tip.style.left = `${Math.max(6, Math.min(window.innerWidth - tw - 6, e.clientX - tw / 2))}px`;
+  tip.style.top = `${Math.max(6, e.clientY - 40)}px`;
+}
+function hideTip() { tip.style.display = "none"; }
+function redrawIfIdle() { if (!running) drawCharts(); }
+
+$("qChart").addEventListener("pointermove", e => {
+  const g = G.q, x = e.offsetX;
+  const t = (x - g.pad.l) / (g.w - g.pad.l - g.pad.r) * g.xMax;
+  if (t < 0 || t > S.t) { H.q = null; hideTip(); redrawIfIdle(); return; }
+  H.q = t; showTip(e, `Minute ${t.toFixed(1)}: ${queueAt(t)} in line`); redrawIfIdle();
+});
+$("wChart").addEventListener("pointermove", e => {
+  const g = G.w;
+  let best = null, bestD = 14 * 14;
+  S.waits.forEach(([a, v], i) => {
+    const d = (g.X(a) - e.offsetX) ** 2 + (g.Y(v) - e.offsetY) ** 2;
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  H.w = best;
+  if (best === null) hideTip();
+  else showTip(e, `Arrived at minute ${S.waits[best][0].toFixed(1)}, waited ${S.waits[best][1].toFixed(2)} min`);
+  redrawIfIdle();
+});
+for (const id of ["qChart", "wChart"]) {
+  $(id).addEventListener("pointerleave", () => { H.q = H.w = null; hideTip(); redrawIfIdle(); });
+}
+
+// ---------------------------------------------------------------------------
+// Notebook check: 10,000 peaks for each number of counters.
+// ---------------------------------------------------------------------------
+let checkResults = null;                         // { 1: {mean, ci}, ... } for the current inputs
+const atBaseline = p => p.lam === REFERENCE.settings.lam && p.svcSec === REFERENCE.settings.svcSec && p.peak === REFERENCE.settings.peak;
+
+function renderRefTable() {
+  const p = readParams(), base = atBaseline(p);
+  let html = "";
+  for (let c = 1; c <= MAX_COUNTERS; c++) {
+    const ref = REFERENCE[c], got = checkResults && checkResults[c];
+    let mine = '<span class="muted">not run yet</span>', meter = '<div class="meter"><i></i><u></u></div>';
+    let meets = '<span class="tag na">–</span>', within = '<span class="tag na">–</span>';
+    if (got) {
+      const over = got.mean > TARGET_WAIT, border = Math.abs(got.mean - TARGET_WAIT) <= got.ci;
+      mine = `${got.mean.toFixed(3)} ± ${got.ci.toFixed(3)}`;
+      meter = `<div class="meter" data-state="${over ? "over" : "ok"}"><i style="width:${(100 * Math.min(1, got.mean / METER_MAX)).toFixed(1)}%"></i><u></u></div>`;
+      meets = border ? `<span class="tag over">${ICON.over}Borderline</span>`
+        : over ? `<span class="tag over">${ICON.over}No</span>` : `<span class="tag ok">${ICON.ok}Yes</span>`;
+      if (base && ref) {
+        const ok = Math.abs(got.mean - ref.mean) <= TOLERANCE * ref.mean;
+        const diff = 100 * (got.mean - ref.mean) / ref.mean;
+        within = ok ? `<span class="tag ok">${ICON.ok}Yes (${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)}%)</span>`
+                    : `<span class="tag over">${ICON.over}No (${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)}%)</span>`;
+      }
+    }
+    const nb = ref && base ? `${ref.mean.toFixed(3)} ± ${ref.ci.toFixed(3)}` : '<span class="muted">–</span>';
+    html += `<tr data-current="${c === p.c}"><td>${c}</td><td>${mine}</td><td>${meter}</td><td>${meets}</td><td>${nb}</td><td>${within}</td></tr>`;
+  }
+  $("refBody").innerHTML = html;
+  $("refNote").innerHTML = base
+    ? "Notebook reference: Section 5.8, 10,000 replications each, for 1 to 3 counters. The browser uses its own random number generator, so values agree statistically rather than digit for digit; the tolerance is ±5% of the notebook value. The meter runs from 0 to 4 minutes with the target marked at 2."
+    : 'The notebook reference covers the baseline inputs (λ = 1.6 /min, 60 s, T = 90 min), so there is nothing to compare these inputs with. <button class="linklike" id="baseBtn" type="button">Load the baseline</button>';
+  const bb = $("baseBtn");
+  if (bb) bb.addEventListener("click", () => document.querySelector(".scenario").click());
+}
+
+function clearCheck() {
+  checkResults = null;
+  $("checkOut").textContent = "Uses the inputs on the left and the seed.";
+  renderRefTable();
+}
+
+$("checkBtn").addEventListener("click", () => {
+  const p = readParams(), R = 10000;
+  const t0 = performance.now();
+  checkResults = {};
+  for (let c = 1; c <= MAX_COUNTERS; c++) checkResults[c] = replicate(R, p.lam, p.svcSec, p.peak, c, p.seed);
+  const ms = performance.now() - t0, res = checkResults[p.c];
+  $("checkOut").innerHTML = `With ${p.c} counter${p.c > 1 ? "s" : ""}, the mean wait over ${R.toLocaleString()} peaks is <b>${res.mean.toFixed(3)} ± ${res.ci.toFixed(3)} min</b> (95% confidence interval). All four rows took ${ms.toFixed(0)} ms.`;
+  renderRefTable();
+});
+
+// ---------------------------------------------------------------------------
+// Theme: follows the system setting until the button is used.
+// ---------------------------------------------------------------------------
+const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+const isDark = () => root.dataset.theme ? root.dataset.theme === "dark" : !!(darkQuery && darkQuery.matches);
+function applyTheme() {
+  refreshColors();
+  $("themeLabel").textContent = isDark() ? "Light" : "Dark";
+  $("themeBtn").setAttribute("aria-label", isDark() ? "Switch to light theme" : "Switch to dark theme");
+  if (S) render(0);
+}
+$("themeBtn").addEventListener("click", () => {
+  root.dataset.theme = isDark() ? "light" : "dark";
+  try { localStorage.setItem("cafeteria-theme", root.dataset.theme); } catch (e) { /* storage unavailable */ }
+  applyTheme();
+});
+try {
+  const saved = localStorage.getItem("cafeteria-theme");
+  if (saved === "light" || saved === "dark") root.dataset.theme = saved;
+} catch (e) { /* storage unavailable */ }
+if (darkQuery) darkQuery.addEventListener("change", applyTheme);
+
+applyTheme();
+showParams();
+renderRefTable();
+reset();
+</script>
+</body>
+</html>
